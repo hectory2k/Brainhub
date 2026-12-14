@@ -237,6 +237,25 @@ def extraer_nombres_propios(texto):
 
 def segmentar_por_oraciones(texto, max_caracteres=300):
     oraciones = re.split(r'(?<=[.!?])\s+', texto)
+
+    # FIX 2026-12-13: transcripts ASR en vivo sin puntuacion.
+    # Umbral 1: < 5 oraciones (texto sin puntuacion, 1 bloque gigante).
+    # Umbral 2: promedio > 500 chars/oracion (puntos pegados, ej. "software.Con").
+    promedio_chars = len(texto) / max(len(oraciones), 1)
+    if len(oraciones) < 5 or promedio_chars > 500:
+        lineas = [l.strip() for l in texto.split('\n') if l.strip()]
+        oraciones = []
+        buffer = ""
+        for linea in lineas:
+            if len(buffer) + len(linea) + 1 <= max_caracteres:
+                buffer += " " + linea if buffer else linea
+            else:
+                if buffer:
+                    oraciones.append(buffer)
+                buffer = linea
+        if buffer:
+            oraciones.append(buffer)
+
     segmentos = []
     actual = ""
 
@@ -907,8 +926,11 @@ def main():
     try:
         from brainhub.chunking import Chunker
         _video_id = os.path.basename(archivo).replace('.txt', '')
+        # FIX 2026-12-13: si el segmentador arreglo el texto (ASR sin puntuacion),
+        # unir segmentos con ". " para que el chunker los reconozca como oraciones.
+        _texto_para_chunker = ". ".join(segmentos_texto) if len(segmentos_texto) > 1 else texto_limpio
         _chunks = Chunker(estrategia='oraciones', max_oraciones=10).chunkear(
-            texto_limpio, _video_id, tier=nicho
+            _texto_para_chunker, _video_id, tier=nicho
         )
         datos_analisis['chunks'] = [c.a_dict() for c in _chunks]
         print(f"  📦 Chunks generados: {len(_chunks)}")
