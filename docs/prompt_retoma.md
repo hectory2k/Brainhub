@@ -26,6 +26,18 @@
 > Modelo LLM: qwen2.5:1.5b (~97s/prompt en batch, CPU ARM).
 > Backup: scripts/brainhub_backup.sh.
 >
+> ✅ Hecho reciente (2026-12-13 22:00): Fix tokenizador numérico + sección patrones_tecnicos.
+>    - 2026-12-13: Bug detectado procesando video PRP (`21a4ixMjLhQ`, UMEDLA).
+>      - Causa raíz: `re.findall(r'\b[a-z]{3,}\b')` en `analisis_completo_v6.5.py:177`
+>        descartaba dígitos y unidades (2200 rpm, 12 min, 21G, 6.6 ml).
+>      - Fix B1: regex con alternancia preserva palabras Y tokens numéricos.
+>      - Fix B3: nueva función `extraer_patrones_tecnicos()` (7 categorías con contexto
+>        ±50 chars); sección `patrones_tecnicos` en JSON; tabla en reporte MD.
+>      - Validación end-to-end: extrae 2200/2500/1200 rpm, 21G/22G/25G/30G, 6.6ml/2.5ml, 8-12min.
+>      - Sin tocar Counter, most_common ni chunker. Commit: `2935c74`.
+>    - Lección nueva: scripts de parcheo no idempotentes duplican si el ancla sigue presente.
+>      Fix: check de idempotencia al inicio (`if "texto_unico" in src: abort`).
+
 > ✅ Hecho reciente (2026-11-27): Fix `rm -f stopwords.csv` + verificación PDF + BM25 cerrado.
 >    - 2026-11-27: Eliminado `rm -f /sdcard/Download/stopwords.csv` de `procesar_paper.sh`.
 >      - Redundante: `reconstruir_db.sh` regenera vía `REGEN_STOPWORDS=1` (default).
@@ -156,6 +168,17 @@
 >    - `cat >` sobrescribe sin validar.
 >    - Python con `assert` valida que el bloque exista antes de reemplazar.
 >
+> 3.1 **Idempotencia obligatoria:**
+>    - Si el parcheo **agrega contenido después de un ancla** (no reemplaza), correrlo dos veces duplica.
+>    - `assert count == 1` sobre el ancla protege contra ancla ausente, **no contra doble ejecución**.
+>    - Check al inicio del script:
+>      ```python
+>      if "texto_unico_del_bloque" in src:
+>          print("ABORT: ya insertado")
+>          sys.exit(1)
+>      ```
+>    - O usar ancla que desaparezca al parchear (reemplazar en vez de agregar).
+>
 > 3. **Patrón de reemplazo:**
 >    - Definir `viejo` con el texto exacto (incluyendo prefijo `> ` si aplica).
 >    - Definir `nuevo` con el texto nuevo.
@@ -258,4 +281,4 @@
 
 ## Fecha
 
-Última actualización: 2026-11-27 21:30
+Última actualización: 2026-12-13 22:00

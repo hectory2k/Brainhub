@@ -1134,3 +1134,56 @@ deuda disfrazada de feature. Si en la próxima sesión no hay caso de uso, se de
 Las ideas de infraestructura deben registrarse con **criterio de activación explícito**,
 no como pendientes. Un pendiente sin demanda se convierte en fantasma (patrón Bug #5).
 Una idea con criterio de activación se retoma cuando hay evidencia, o se descarta sin culpa.
+
+---
+
+## Familia N: regex de tokenización vs datos técnicos
+
+Nada se rompe. El reporte sale verde. Pero falta todo el contenido
+que hace útil el análisis: los números.
+
+### Lección: el regex `[a-z]{3,}` descarta protocolos numéricos
+
+**Síntoma**: el pipeline procesa un curso técnico (medicina, ingeniería,
+cocina) y no captura RPM, dosis, calibres, tiempos ni volúmenes. Los
+términos clave solo muestran palabras genéricas. El reporte parece
+correcto pero está vacío de datos técnicos.
+
+**Caso real (2026-12-13)**: curso PRP (`21a4ixMjLhQ`, UMEDLA). El
+pipeline perdió 2200 rpm, 12 min, 21G, 6.6 ml. Hubo que extraerlos
+manualmente con grep/sed sobre el .txt. El bug era silencioso:
+ni error, ni warning, solo ausencia.
+
+**Causa raíz**: en analisis_completo_v6.5.py:177,
+re.findall(r'\\b[a-z]{3,}\\b', texto_norm) matchea SOLO letras
+minúsculas de 3+ caracteres. Descarta:
+- Dígitos (2200, 12)
+- Números con unidad (21g, 6.6ml)
+- Unidades sueltas cortas (ml, g)
+
+Los números nunca llegan a Counter. La DB no los tiene.
+
+**Fix**: alternancia en el regex que preserve palabras Y tokens
+numéricos con unidad opcional:
+
+    re.findall(
+        r'\\b[a-zñ]{3,}\\b|\\b\\d+(?:[.,]\\d+)?(?:rpm|ml|g|min|gr|gauge)?\\b',
+        texto_norm
+    )
+
+**Lección secundaria**: Counter(palabras).most_common(20) es
+insuficiente para datos técnicos. Los números del protocolo aparecen
+1-3 veces → quedan fuera del top 20. **No mezclar**: en lugar de forzar
+números dentro del top 20 (contamina la lista de términos generales),
+agregar una **sección aparte** del JSON (patrones_tecnicos) con sus
+propias categorías (revoluciones, tiempos, volumenes, calibres,
+angulos, porcentajes, temperaturas) y contexto ±50 chars.
+
+**Detección temprana**: si procesás un curso técnico y el reporte no
+tiene números, grepear el regex del tokenizador. Es el 90% de las
+veces. Segundo grep: most_common(N) para descartar corte por umbral.
+
+**Regla derivada**: los patrones de tokenización deben auditarse contra
+contenido real del nicho, no asumirse. [a-z]{3,} funciona para prosa;
+falla para cualquier dominio con datos numéricos.
+

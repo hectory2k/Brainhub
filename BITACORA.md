@@ -1,4 +1,35 @@
 
+### ✅ Fix: tokenizador descartaba protocolos numéricos + sección patrones_tecnicos (2026-12-13 22:00)
+
+- **Diagnóstico con evidencia**:
+  - Procesando video PRP (`21a4ixMjLhQ`, curso UMEDLA), el pipeline perdió TODO el protocolo técnico: 2200 rpm, 12 min, 21G, 6.6 ml, etc.
+  - Causa raíz en `analisis_completo_v6.5.py:177`: `re.findall(r'\b[a-z]{3,}\b', texto_norm)` descarta dígitos y unidades.
+  - Segundo factor: `Counter(palabras).most_common(20)` corta a 20 términos, insuficiente para datos técnicos de baja frecuencia.
+  - Requería extracción manual con `grep`/`sed` sobre el `.txt` para recuperar el protocolo.
+
+- **Acción ejecutada** (Opción 3 híbrida, sin tocar `Counter` ni `chunker`):
+  1. `filtrar_stopwords` (l.177): regex con alternancia `\b[a-zñ]{3,}\b|\b\d+(?:[.,]\d+)?(?:rpm|ml|g|min|gr|gauge)?\b`.
+  2. Nueva función `extraer_patrones_tecnicos(texto, contexto_chars=50)` (l.256): 7 categorías (revoluciones, tiempos, volumenes, calibres, angulos, porcentajes, temperaturas) con contexto ±50 chars y frecuencia agrupada.
+  3. `datos_analisis['patrones_tecnicos']` (l.903): sección adicional del JSON, no rompe schema.
+  4. `exportar_reporte_md` (l.488): tabla "Patrones Técnicos Detectados".
+  5. Backup `analisis_completo_v6.5.py.PRE_FIX_NUMEROS` y `.PRE_FIX_B3`.
+
+- **Validación end-to-end** (reprocesar `21a4ixMjLhQ_ES.txt`):
+  - `revoluciones`: 2200 (freq 3), 2500, 1200, 2000 — con contexto real del video.
+  - `calibres`: 21 (freq 10), 22 (freq 10), 25 (freq 6), 30, 27, 24, 20.
+  - `volumenes`: 2.5 (freq 3), 6.6 (freq 3), 0.5, 0.1, 0.05 — dosificación facial.
+  - `tiempos`: 8-12 min (única), 5-8 min (doble), 30 min (procesar post-extracción).
+  - JSON con 7 categorías, MD con tabla, `keywords` en DB ahora incluye `10: 48` (números entran al top 10).
+  - LLM `qwen2.5:1.5b` también funcionó esta corrida (23.3s).
+
+- **Falsos positivos menores** (no corregibles desde el pipeline):
+  - `"128 minutos"` → mala transcripción de YouTube de "12-8 minutos".
+  - `"15 revoluciones"` → transcript omitió el "1," de "1,000 a 1,500".
+
+- **Resultado**: el pipeline ahora extrae automáticamente el protocolo técnico que antes requería `grep`/`sed` manual. Fix quirúrgico, cero cambios al chunker ni al schema de DB.
+
+- **Commit**: `2935c74` — `fix(analisis): preservar tokens numéricos + sección patrones_tecnicos`
+
 ### ✅ Cierre de Sesión: Saneamiento total de deuda de ingesta y huérfanos (2026-11-09 21:48)
 - **Diagnóstico**: Se identificaron 3 archivos con JSON de análisis pero 0 chunks, y 3 JSONs huérfanos sin archivo `.txt` fuente.
 - **Acción**: 
