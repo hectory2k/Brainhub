@@ -26,6 +26,16 @@
 > Modelo LLM: qwen2.5:1.5b (~97s/prompt en batch, CPU ARM).
 > Backup: scripts/brainhub_backup.sh.
 >
+> ✅ Hecho reciente (2026-12-13 23:30): Fix segmentador + chunker para ASR sin puntuación.
+>    - Bug #9: `yA_SIzOsdeE` (reunión ATOBA, 63K chars) daba 1 segmento, 1 chunk, sentimiento 94.40.
+>      Causa: `re.split(r'(?<=[.!?])\s+')` sin puntuación en transcripts ASR.
+>    - Bug #9b: `3GymExBkKjE` (263K chars, 7 oraciones, 37K chars/oración) tampoco se segmentaba.
+>      Fix: umbral doble `if len(oraciones) < 5 or promedio_chars > 500:` → segmentar por líneas.
+>    - Bug #10: chunker recibía `texto_limpio` sin puntuar → 1 chunk. Fix: `". ".join(segmentos_texto)`.
+>    - Validación: `yA_SIzOsdeE` 1→225 segmentos, `3GymExBkKjE` 7→948 segmentos.
+>      `bgFehR2SAO8` sin regresión. Commit: `2b2cd74`.
+>    - Lección: transcripts de YouTube Live (ASR) no tienen puntuación. Medir chars/oración.
+
 > ✅ Hecho reciente (2026-12-13 22:00): Fix tokenizador numérico + sección patrones_tecnicos.
 >    - 2026-12-13: Bug detectado procesando video PRP (`21a4ixMjLhQ`, UMEDLA).
 >      - Causa raíz: `re.findall(r'\b[a-z]{3,}\b')` en `analisis_completo_v6.5.py:177`
@@ -281,4 +291,4 @@
 
 ## Fecha
 
-Última actualización: 2026-12-13 22:00
+Última actualización: 2026-12-13 23:30

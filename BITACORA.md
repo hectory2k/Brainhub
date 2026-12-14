@@ -1,4 +1,28 @@
 
+### ✅ Fix: segmentador y chunker para ASR sin puntuación (Bug #9, #9b, #10) (2026-12-13 23:30)
+
+- **Diagnóstico con evidencia**:
+  - Procesando reunión ATOBA (`yA_SIzOsdeE`, 2021), el pipeline devolvió **1 segmento** para 63K chars.
+  - Síntomas: sentimiento 94.40 (imposible), 1 chunk, 0 diálogos, co-ocurrencias falsas.
+  - Causa raíz #9: `segmentar_por_oraciones` usa `re.split(r'(?<=[.!?])\s+')`. Transcript ASR en vivo sin puntuación → 1 sola oración.
+  - Causa raíz #9b: transcripts con pocos puntos pegados a palabras (ej. "software.Con") dan 7 oraciones para 263K chars (37K chars/oración). El umbral `< 5` no los atrapaba.
+  - Causa raíz #10: el chunker recibía `texto_limpio` (sin puntuación) en vez de `segmentos_texto`. Su `_PATRON_ORACION.split()` también fallaba.
+
+- **Acción ejecutada** (3 fixes, mismo commit `2b2cd74`):
+  1. **#9 + #9b** en `segmentar_por_oraciones`: umbral doble
+     `if len(oraciones) < 5 or promedio_chars > 500:` → segmentar por líneas agrupadas hasta `max_caracteres`.
+  2. **#10** en `analisis_completo_v6.5.py:928`: unir `segmentos_texto` con `". "` antes de pasarlos al chunker.
+  3. Backups: `.PRE_FIX_SEGMENTADOR`, `.PRE_FIX_UMBRAL`, `.PRE_FIX_CHUNKER`.
+
+- **Validación end-to-end**:
+  - `yA_SIzOsdeE`: 1→**225 segmentos**, 1→**23 chunks**, 94.40→**0.42** sentimiento.
+  - `3GymExBkKjE`: 7→**948 segmentos**, 1→**96 chunks**, 81.64→**0.60** sentimiento.
+  - `bgFehR2SAO8`: sin regresión (flujo normal, 21 segmentos de ~300 chars).
+
+- **Lección**: los transcripts de YouTube Live (ASR en vivo) no tienen puntuación ni comas. El pipeline asumía prosa con puntuación. El umbral debe medir **chars/oración**, no solo contar oraciones, porque "7 oraciones de 37K chars" es tan roto como "1 oración de 63K chars".
+
+- **Commit**: `2b2cd74` — `fix(analisis): segmentador y chunker para ASR sin puntuación`
+
 ### ✅ Fix: tokenizador descartaba protocolos numéricos + sección patrones_tecnicos (2026-12-13 22:00)
 
 - **Diagnóstico con evidencia**:

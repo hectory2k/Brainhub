@@ -1186,4 +1186,53 @@ veces. Segundo grep: most_common(N) para descartar corte por umbral.
 **Regla derivada**: los patrones de tokenización deben auditarse contra
 contenido real del nicho, no asumirse. [a-z]{3,} funciona para prosa;
 falla para cualquier dominio con datos numéricos.
+---
+
+## Familia O: segmentación de transcripts ASR sin puntuación
+
+El reporte sale con números (después del fix B1+B3), pero el sentimiento
+es 94.40 y hay 1 solo chunk. El análisis "funciona" pero es inútil.
+
+### Lección: los transcripts de YouTube Live no tienen puntuación
+
+**Síntoma**: pipeline procesa un live de YouTube (ASR en vivo) y devuelve:
+- 1 segmento válido para 63K chars
+- Sentimiento 94.40 (imposible, rango -1 a 1)
+- 1 chunk generado
+- 0 diálogos extraídos
+- Co-ocurrencias falsas (1 por par)
+
+**Caso real (2026-12-13)**: reunión ATOBA (yA_SIzOsdeE, 2021).
+63K chars, 0 comas, 1 punto (probablemente en "Dr."). El
+re.split(r'(?<=[.!?])\s+') devolvió 1 oración gigante.
+
+**Causa raíz doble**:
+1. segmentar_por_oraciones depende de puntuación. Sin puntos → 1 oración.
+2. El chunker recibe texto_limpio (sin segmentar) → su
+   _PATRON_ORACION.split() también falla.
+
+**Caso borde (#9b)**: transcripts con pocos puntos pegados a palabras
+(ej. "software.Con") dan 7 oraciones para 263K chars. El umbral
+< 5 oraciones no los atrapaba. Medir chars/oración, no solo contar
+oraciones.
+
+**Fix**:
+
+    # En segmentar_por_oraciones:
+    promedio_chars = len(texto) / max(len(oraciones), 1)
+    if len(oraciones) < 5 or promedio_chars > 500:
+        # segmentar por líneas agrupadas hasta max_caracteres
+
+    # En el chunker (analisis_completo_v6.5.py:928):
+    _texto_para_chunker = ". ".join(segmentos_texto) if len(segmentos_texto) > 1 else texto_limpio
+
+**Lección derivada**: los umbrales de segmentación deben validarse contra
+múltiples formatos reales del nicho. Un curso con guion (UMEDLA) y un
+live ASR (ATOBA) son casos completamente distintos. El pipeline debe
+manejar ambos sin intervención manual.
+
+**Detección temprana**: si Segmentos válidos es 1 (o muy bajo) y el
+texto tiene > 10K chars, es bug de segmentación. Grep de puntuación:
+grep -o '[.!?]' archivo.txt | wc -l. Si da < 10, confirmado.
+
 
