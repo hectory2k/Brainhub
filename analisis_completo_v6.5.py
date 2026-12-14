@@ -179,7 +179,11 @@ def filtrar_stopwords(texto, nichos='GENERAL'):
     from brainhub.texto.normalizar import normalizar_preservando_enie
     texto_norm = normalizar_preservando_enie(texto.lower())
 
-    palabras = re.findall(r'\b[a-z]{3,}\b', texto_norm)
+    # FIX 2026-12-13: preservar tokens numéricos/unidades (protocolos técnicos)
+    palabras = re.findall(
+        r'\b[a-zñ]{3,}\b|\b\d+(?:[.,]\d+)?(?:rpm|ml|g|min|gr|gauge)?\b',
+        texto_norm
+    )
 
     # Normalizar a lista
     if isinstance(nichos, str):
@@ -248,6 +252,45 @@ def segmentar_por_oraciones(texto, max_caracteres=300):
         segmentos.append(actual.strip())
 
     return segmentos
+
+def extraer_patrones_tecnicos(texto, contexto_chars=50):
+    """
+    Extrae patrones numericos tecnicos del texto (protocolos, dosis, medidas).
+    Seccion ADICIONAL del JSON, no reemplaza el conteo de terminos.
+    """
+    patrones = {
+        'revoluciones': r'(\d[\d,\.]*)\s*(?:rpm|revoluciones)',
+        'tiempos':      r'(\d+)\s*(?:min|minutos)',
+        'volumenes':    r'(\d+[\.,]?\d*)\s*(?:ml|mililitros)',
+        'calibres':     r'(\d{2})\s*[gG]\b',
+        'angulos':      r'(\d+)\s*(?:grados|gr)\b',
+        'porcentajes':  r'(\d+[\.,]?\d*)\s*%',
+        'temperaturas': r'(\d+)\s*(?:grados)',
+    }
+
+    texto_lower = texto.lower()
+    resultado = {}
+
+    for categoria, patron in patrones.items():
+        matches = []
+        for m in re.finditer(patron, texto_lower):
+            valor = m.group(1).strip().rstrip('.,')
+            inicio = max(0, m.start() - contexto_chars)
+            fin = min(len(texto), m.end() + contexto_chars)
+            contexto = texto[inicio:fin].strip().replace('\n', ' ')
+            matches.append({'valor': valor, 'contexto': contexto})
+
+        agrupado = {}
+        for match in matches:
+            v = match['valor']
+            if v not in agrupado:
+                agrupado[v] = {'valor': v, 'contexto': match['contexto'], 'freq': 0}
+            agrupado[v]['freq'] += 1
+
+        resultado[categoria] = sorted(agrupado.values(), key=lambda x: -x['freq'])
+
+    return {k: v for k, v in resultado.items() if v}
+
 
 def analizar_sentimiento(texto):
     return _sent_es.analizar(texto)
@@ -440,6 +483,18 @@ def exportar_reporte_md(analisis, archivo_salida):
 """
         for term, freq in analisis['terminos_clave'][:10]:
             reporte += f"- `{term}`: {freq}\n"
+
+        # Seccion de patrones tecnicos (si existen)
+        patrones = analisis.get('patrones_tecnicos', {})
+        if patrones:
+            reporte += "\n## Patrones Tecnicos Detectados\n"
+            for categoria, items in patrones.items():
+                reporte += f"\n### {categoria.capitalize()}\n"
+                reporte += "| Valor | Frecuencia | Contexto |\n"
+                reporte += "|-------|------------|----------|\n"
+                for item in items[:10]:
+                    ctx = item['contexto'][:80].replace('|', '\\|')
+                    reporte += f"| `{item['valor']}` | {item['freq']} | {ctx}... |\n"
 
         reporte += "\n## 📊 Sentimiento por Hablante\n"
         reporte += "| Hablante | Polaridad | Segmentos | Confianza |\n"
@@ -844,7 +899,8 @@ def main():
         'coocurrencias': coocurrencias,
         'conceptos': conceptos,
         'analisis_temporal': temporal,
-        'citas_clave': dialogos
+        'citas_clave': dialogos,
+        'patrones_tecnicos': extraer_patrones_tecnicos(texto_limpio)
     }
 
     # ─── Chunker (integración 2026-10-07) ───
