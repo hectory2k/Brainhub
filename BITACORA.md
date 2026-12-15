@@ -3813,3 +3813,43 @@ Eliminar la línea 56 (`rm -f /sdcard/Download/stopwords.csv`) de `procesar_pape
 Un `rm -f` en un script de orquestación es una bandera roja: rara vez es necesario, siempre es riesgoso, y frecuentemente es residuo legacy. Si la regeneración es necesaria, se fuerza con variables de entorno explícitas (`REGEN_STOPWORDS=1`), no borrando archivos.
 
 **Meta-lección:** "deuda nueva detectada" en una verificación se convierte en fix real solo con evidencia del flujo completo (productor → consumidor → comportamiento). Sin `pipeline_db.sh` + `reconstruir_db.sh` leídos, el `rm` habría quedado como "sospechoso" indefinidamente.
+
+---
+
+## 2026-12-15 — Diagnóstico Bug #11: ExtractorCitas no recibe texto punteado en ASR
+
+### Contexto
+Análisis de `sn7-6nkFgms` (Napoleon Hill, 54,939 chars, 1,521 líneas, 0 puntos) corrido el
+2026-12-15 08:38, post-fix `2b2cd74` (2026-12-13 23:56). El reporte muestra:
+- 20 chunks generados (correcto: `max_oraciones=10`, 196 segmentos / 10 ≈ 20).
+- 1 cita semántica extraída (score 79.67, `len=54,938` = texto entero).
+- Nicho: GENERAL (deuda aparte: AUTOAYUDA ausente en `diccionario_nichos.json`).
+
+### Diagnóstico (con evidencia)
+1. `chunks`: 20 × ~2,800 chars = 55,114 chars total. Cubren todo el texto. `max_oraciones=10` + 196 segmentos → 20 chunks. Correcto.
+2. `citas_clave_semanticas`: 1 cita de 54,938 chars. Es el texto entero.
+3. Causa raíz: `ExtractorCitas.extraer(texto_limpio=texto_limpio)` (línea ~950) recibe el texto
+   **sin puntear**. El fix de Bug #10 (`_texto_para_chunker = ". ".join(segmentos_texto)`)
+   se aplicó al chunker de análisis (línea ~930) pero **NO al chunker de citas** (interno de
+   `ExtractorCitas`).
+4. `ExtractorCitas` usa `Chunker(estrategia='oraciones', max_oraciones=3)` → `_PATRON_ORACION.split()`
+   sobre texto sin puntos → 1 chunk → 1 cita.
+5. `_texto_para_chunker` se define **dentro** del `try` del chunker (línea ~930). Si el chunker
+   falla, la variable no existe en scope para el `try` de citas (línea ~943).
+
+### Veredicto
+El patrón "productor y consumidor derivan nombres por separado" (Bug #8) se repite: cada consumidor
+del `Chunker` debe recibir explícitamente el texto punteado. El fix de Bug #10 cubrió el consumidor
+de análisis, no el de citas.
+
+### Fix propuesto (pendiente de aprobación explícita)
+1. Definir `_texto_para_chunker` **fuera** de los `try` (scope garantizado), antes del bloque del chunker.
+2. Cambiar `texto_limpio=texto_limpio,` → `texto_limpio=_texto_para_chunker,` en `extractor_citas.extraer()`.
+3. Validar: re-correr `sn7-6nkFgms` → esperado ~10 citas (antes 1) y 20 chunks (sin cambio).
+4. Commit: `fix(citas): ExtractorCitas recibe texto punteado en ASR (Bug #11)`.
+
+### Relación con próximo único (B)
+Si el chunker de análisis en algún flujo recibe texto sin puntear (como pasaba antes de `2b2cd74`),
+`_0000_` gigante puede reaparecer. El fix de Bug #10 cubrió el chunker de análisis pero no el de
+citas → confirma que hay que auditar **todos** los consumidores del `Chunker` antes de cerrar (B).
+

@@ -26,6 +26,20 @@
 > Modelo LLM: qwen2.5:1.5b (~97s/prompt en batch, CPU ARM).
 > Backup: scripts/brainhub_backup.sh.
 >
+> ✅ Hecho reciente (2026-12-15 14:19): Diagnóstico Bug #11 — ExtractorCitas no recibe texto punteado en ASR.
+>    - Análisis de `sn7-6nkFgms` (Napoleon Hill, 54,939 chars, 1,521 líneas, 0 puntos) post-fix `2b2cd74`
+>      (Dec 15 08:38 vs commit Dec 13 23:56) dio 20 chunks de análisis (correcto, `max_oraciones=10`)
+>      pero 1 cita de 54,938 chars (texto entero).
+>    - Causa raíz: `ExtractorCitas.extraer(texto_limpio=texto_limpio)` (línea ~950) recibe el texto sin puntear;
+>      el fix de Bug #10 (`_texto_para_chunker = ". ".join(segmentos_texto)`) se aplicó al chunker de análisis
+>      (línea ~930) pero NO al chunker de citas (interno de `ExtractorCitas`).
+>    - Evidencia: `chunks` = 20 × ~2,800 chars (max_oraciones=10, 196 segmentos / 10 ≈ 20).
+>      Cita única = 54,938 chars = texto entero (Chunker interno con max_oraciones=3 → 1 chunk).
+>    - Fix propuesto (pendiente de aprobación): definir `_texto_para_chunker` fuera de los try + cambiar
+>      `texto_limpio=texto_limpio,` → `texto_limpio=_texto_para_chunker,` en `extractor_citas.extraer()`.
+>    - Deuda nueva: `AUTOAYUDA` ausente en `diccionario_nichos.json`; "maestra" = "mente maestra" (Master Mind).
+>    - Relación con próximo único (B): patrón Bug #8 repetido → auditar TODOS los consumidores del `Chunker`.
+
 > ✅ Hecho reciente (2026-12-13 23:30): Fix segmentador + chunker para ASR sin puntuación.
 >    - Bug #9: `yA_SIzOsdeE` (reunión ATOBA, 63K chars) daba 1 segmento, 1 chunk, sentimiento 94.40.
 >      Causa: `re.split(r'(?<=[.!?])\s+')` sin puntuación en transcripts ASR.
@@ -150,6 +164,8 @@
 >    - [x] Centralizar versiones hardcodeadas en brainhub_config (commit 232676c, `ollama_client.py:24` lee de config).
 >    - [x] Reprocesar 6 .txt rotos sin puntuación y 2 JSONs huérfanos (saneados y archivados).
 >    - [x] Deuda de ingesta: chunk de 100k caracteres en DB (mitigado: saneamiento DB + guardia en persistir_chunks.py).
+>    - [ ] Bug #11 (propuesto): ExtractorCitas recibe `texto_limpio` sin puntear en ASR. Fix: usar `_texto_para_chunker` (mover fuera de los try + cambiar arg en `extraer()`). Aprobación explícita pendiente.
+>    - [ ] AUTOAYUDA ausente en `diccionario_nichos.json` (deuda nueva, no bloquea próximo único).
 >    - [x] Posible reindexado BM25 (2026-11-20): **no aplica**. `bm25s` construye índice en memoria en cada ejecución (`buscar_chunks.py:111-115`); `rag_simple.py` reimplementa BM25 on-the-fly. Cero persistencia → cero desincronización posible. Diagnóstico con evidencia, no requiere acción.
 >
 > 🎯 PRÓXIMO ÚNICO: (B) Causa raíz del chunk `_0000_` gigante.
@@ -291,4 +307,4 @@
 
 ## Fecha
 
-Última actualización: 2026-12-13 23:30
+Última actualización: 2026-12-15 14:19

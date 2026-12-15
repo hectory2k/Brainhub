@@ -1235,4 +1235,21 @@ manejar ambos sin intervención manual.
 texto tiene > 10K chars, es bug de segmentación. Grep de puntuación:
 grep -o '[.!?]' archivo.txt | wc -l. Si da < 10, confirmado.
 
+---
+
+- 2026-12-15: Fix de Bug #10 (`_texto_para_chunker = ". ".join(segmentos_texto)`) cubrió el chunker de análisis
+  pero NO el chunker de citas (`ExtractorCitas.extraer(texto_limpio=texto_limpio)`). En transcripts ASR sin
+  puntuación, el extractor recibe el texto entero y devuelve 1 cita de 54K chars. Lección: cuando un fix
+  agrega una variable de texto derivada (`_texto_para_chunker`), verificar TODOS los consumidores del texto
+  original que dependen de la puntuación. El patrón "productor y consumidor derivan nombres por separado"
+  (Bug #8) se repite: cada consumidor del chunker debe recibir el texto punteado explícitamente.
+- 2026-12-15: En transcripts ASR sin puntuación, verificar `len(chunks) > 1` antes de procesar. Si da 1,
+  el join `". ".join(segmentos_texto)` no se aplicó en algún consumidor del `Chunker`. Detección temprana:
+  correr `Chunker(estrategia='oraciones', max_oraciones=3).chunkear(texto, ...)` y verificar el conteo.
+  Si da 1 con texto de >10K chars sin puntuación, es el mismo bug que Bug #9/#10 pero en otro consumidor.
+- 2026-12-15: "maestra" en transcripts de Napoleon Hill = "mente maestra" (Master Mind de Napoleon Hill),
+  no artefacto de transcripción. Los extractores de términos clave con unigramas muestran "maestra" como
+  top-2 sin contexto; considerar bigramas cuando la co-ocurrencia supera un umbral (ej. "maestra + mente" = 19).
+
+
 
