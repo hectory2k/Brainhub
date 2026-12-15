@@ -26,6 +26,15 @@
 > Modelo LLM: qwen2.5:1.5b (~97s/prompt en batch, CPU ARM).
 > Backup: scripts/brainhub_backup.sh.
 >
+> ✅ Hecho reciente (2026-12-15 14:42): Fix Bug #11 aplicado y validado.
+>    - `analisis_completo_v6.5.py`: `_texto_para_chunker` movido FUERA de los try (scope garantizado) +
+>      `texto_limpio=_texto_para_chunker` en `extractor_citas.extraer()`. Commit: `125f0c0`.
+>    - Validación `sn7-6nkFgms`: `n_chunks` 20 → 20 (sin cambio), `n_citas` **1 → 10**,
+>      `len` de cita 54,938 (texto entero) → 824/821/853 (chunks de ~2-3 oraciones),
+>      score promedio 79.67 → 51.0 (ranking real, 10 citas con scores variados).
+>    - Backup: `analisis_completo_v6.5.py.PRE_BUG11_20261215_1423`.
+>    - Diagnóstico y docs: commit `b8dae1b` (BITACORA + aprendizaje + retoma).
+
 > ✅ Hecho reciente (2026-12-15 14:19): Diagnóstico Bug #11 — ExtractorCitas no recibe texto punteado en ASR.
 >    - Análisis de `sn7-6nkFgms` (Napoleon Hill, 54,939 chars, 1,521 líneas, 0 puntos) post-fix `2b2cd74`
 >      (Dec 15 08:38 vs commit Dec 13 23:56) dio 20 chunks de análisis (correcto, `max_oraciones=10`)
@@ -164,7 +173,7 @@
 >    - [x] Centralizar versiones hardcodeadas en brainhub_config (commit 232676c, `ollama_client.py:24` lee de config).
 >    - [x] Reprocesar 6 .txt rotos sin puntuación y 2 JSONs huérfanos (saneados y archivados).
 >    - [x] Deuda de ingesta: chunk de 100k caracteres en DB (mitigado: saneamiento DB + guardia en persistir_chunks.py).
->    - [ ] Bug #11 (propuesto): ExtractorCitas recibe `texto_limpio` sin puntear en ASR. Fix: usar `_texto_para_chunker` (mover fuera de los try + cambiar arg en `extraer()`). Aprobación explícita pendiente.
+>    - [x] Bug #11: ExtractorCitas recibe `texto_limpio` sin puntear en ASR. Fix: `_texto_para_chunker` fuera de los try + `texto_limpio=_texto_para_chunker` en `extraer()`. Commit `125f0c0`. Validado `sn7-6nkFgms` (1→10 citas).
 >    - [ ] AUTOAYUDA ausente en `diccionario_nichos.json` (deuda nueva, no bloquea próximo único).
 >    - [x] Posible reindexado BM25 (2026-11-20): **no aplica**. `bm25s` construye índice en memoria en cada ejecución (`buscar_chunks.py:111-115`); `rag_simple.py` reimplementa BM25 on-the-fly. Cero persistencia → cero desincronización posible. Diagnóstico con evidencia, no requiere acción.
 >
@@ -307,4 +316,4 @@
 
 ## Fecha
 
-Última actualización: 2026-12-15 14:19
+Última actualización: 2026-12-15 14:42
