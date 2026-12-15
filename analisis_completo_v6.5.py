@@ -923,12 +923,12 @@ def main():
     }
 
     # ─── Chunker (integración 2026-10-07) ───
+    # FIX 2026-12-15 (Bug #11): _texto_para_chunker definido FUERA de los try para
+    # garantizar scope en el bloque de citas (ExtractorCitas) si el chunker falla.
+    _texto_para_chunker = ". ".join(segmentos_texto) if len(segmentos_texto) > 1 else texto_limpio
     try:
         from brainhub.chunking import Chunker
         _video_id = os.path.basename(archivo).replace('.txt', '')
-        # FIX 2026-12-13: si el segmentador arreglo el texto (ASR sin puntuacion),
-        # unir segmentos con ". " para que el chunker los reconozca como oraciones.
-        _texto_para_chunker = ". ".join(segmentos_texto) if len(segmentos_texto) > 1 else texto_limpio
         _chunks = Chunker(estrategia='oraciones', max_oraciones=10).chunkear(
             _texto_para_chunker, _video_id, tier=nicho
         )
@@ -948,7 +948,7 @@ def main():
         _match_id = re.search(r'Transcript_([A-Za-z0-9_-]{11})', _nombre_base)
         _video_id_citas = _match_id.group(1) if _match_id else _nombre_base
         citas_semanticas = extractor_citas.extraer(
-            texto_limpio=texto_limpio,
+            texto_limpio=_texto_para_chunker,
             video_id=_video_id_citas,
             terminos_clave=[t for t, _ in terminos[:10]],
             coocurrencias=coocurrencias,
