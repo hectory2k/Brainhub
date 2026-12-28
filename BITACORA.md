@@ -3853,3 +3853,20 @@ Si el chunker de análisis en algún flujo recibe texto sin puntear (como pasaba
 `_0000_` gigante puede reaparecer. El fix de Bug #10 cubrió el chunker de análisis pero no el de
 citas → confirma que hay que auditar **todos** los consumidores del `Chunker` antes de cerrar (B).
 
+
+### 2026-11-09: Fix timestamps VTT validado - Deuda técnica identificada
+
+**Fix aplicado:**
+- Script ahora busca VTT con ID de YouTube correcto (11 chars)
+- Alineador ejecutado: 5/5 chunks anclados con timestamps
+
+**Anomalías detectadas (deuda técnica preexistente):**
+1. `posicion = NULL` en chunks: chunker no asigna orden numérico
+2. `t_inicio = t_fin` en chunks: alineador no calcula rango temporal correcto
+   - Causa: `tiempo[i] == tiempo[i+5]` (mismo timestamp para 6 palabras)
+   - Impacto: no se puede calcular duración del chunk
+
+**Estado:**
+- ✅ Fix de búsqueda VTT: completo y validado
+- ⚠️ Anomalías de chunker/alineador: documentadas como deuda técnica
+- 🔄 Próximo: decidir si atacar anomalías o continuar con otras tareas

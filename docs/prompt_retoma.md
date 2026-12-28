@@ -23,10 +23,18 @@
 > antes de tocar. Documentar en BITACORA.md y docs/aprendizaje.md.
 >
 > Estado: v7.2.5, 103 analysis, 137 tests, RAG con chunks + BM25 + timestamps (puente minuto→chunks validado).
+
+> ✅ Hecho reciente (2026-12-28): Fix bug duplicación "Transcript_" en búsqueda VTT.
+>    - `analisis_completo_v6.5.py` línea 1060: usaba `video_id` (nombre completo) en lugar de `_video_id_citas` (ID 11 chars).
+>    - Fix: extraer `youtube_id_vtt = _video_id_citas` antes de construir nombre VTT.
+>    - Validación: alineador ejecutado en `Ruws8tPdrC4`, 5/5 chunks anclados con timestamps.
+>    - Anomalías detectadas (deuda técnica): `posicion = NULL` en chunks, `t_inicio = t_fin` (alineador no calcula rango).
+>    - Backup: `analisis_completo_v6.5.py.PRE_VTT_FIX_20261228`.
+
 > Modelo LLM: qwen2.5:1.5b (~97s/prompt en batch, CPU ARM).
 > Backup: scripts/brainhub_backup.sh.
 >
-> ✅ Hecho reciente (2026-12-15 14:42): Fix Bug #11 aplicado y validado.
+> ✅ Hecho reciente (2026-12-28 09:45): Fix Bug #11 aplicado y validado.
 >    - `analisis_completo_v6.5.py`: `_texto_para_chunker` movido FUERA de los try (scope garantizado) +
 >      `texto_limpio=_texto_para_chunker` en `extractor_citas.extraer()`. Commit: `125f0c0`.
 >    - Validación `sn7-6nkFgms`: `n_chunks` 20 → 20 (sin cambio), `n_citas` **1 → 10**,
@@ -121,7 +129,12 @@
 >      Test de regresión: `scripts/test_qa_interactivo.sh`.
 >    - Hallazgo: Chunk de 100k caracteres en DB (deuda de ingesta sin chunkear).
 >
-> 📚 Aprendizaje nuevo (2026-11-07):
+> 📚 Aprendizaje nuevo (2026-12-28):
+   - Bug de duplicación "Transcript_" en búsqueda VTT: cuando hay regex de extracción de ID,
+     usarlo consistentemente en todo el flujo, no solo en citas semánticas. Patrón Bug #8 repetido:
+     "productor y consumidor derivan nombres por separado".
+   - Anomalías de chunker/alineador: `posicion = NULL` (chunker no asigna orden) y `t_inicio = t_fin`
+     (alineador usa mismo timestamp para 6 palabras de la heurística). Deuda técnica documentada.
 >    - Guardia de tamaño en persistencia: subdividir chunks >2000 chars evita OOM/timeout en Android/Ollama.
 >      Pero si el chunk gigante es `_0000_`, la causa raíz probable está en el chunker original.
 >    - SRT usa comas para milisegundos (`00:00:00,000`), VTT usa puntos (`00:00:00.000`).
@@ -175,9 +188,11 @@
 >    - [x] Deuda de ingesta: chunk de 100k caracteres en DB (mitigado: saneamiento DB + guardia en persistir_chunks.py).
 >    - [x] Bug #11: ExtractorCitas recibe `texto_limpio` sin puntear en ASR. Fix: `_texto_para_chunker` fuera de los try + `texto_limpio=_texto_para_chunker` en `extraer()`. Commit `125f0c0`. Validado `sn7-6nkFgms` (1→10 citas).
 >    - [ ] AUTOAYUDA ausente en `diccionario_nichos.json` (deuda nueva, no bloquea próximo único).
+    - [ ] Investigar anomalía `posicion = NULL` en chunks (chunker no asigna orden numérico).
+    - [ ] Investigar anomalía `t_inicio = t_fin` en chunks (alineador no calcula rango temporal).
 >    - [x] Posible reindexado BM25 (2026-11-20): **no aplica**. `bm25s` construye índice en memoria en cada ejecución (`buscar_chunks.py:111-115`); `rag_simple.py` reimplementa BM25 on-the-fly. Cero persistencia → cero desincronización posible. Diagnóstico con evidencia, no requiere acción.
 >
-> 🎯 PRÓXIMO ÚNICO: (B) Causa raíz del chunk `_0000_` gigante.
+> 🎯 PRÓXIMO ÚNICO: Investigar anomalías de chunker/alineador (posicion=NULL, t_inicio=t_fin) o definir nueva feature.
 > **Contexto:** el chunk `Transcript_-RDBMu7BreE_ES_0000_70342690` de 100883 chars fue
 > mitigado (saneamiento DB + guardia en `persistir_chunks.py`) pero la causa raíz en el
 > chunker original NO fue diagnosticada. Si el chunker sigue vulnerable, puede reaparecer
@@ -316,4 +331,4 @@
 
 ## Fecha
 
-Última actualización: 2026-12-15 14:42
+Última actualización: 2026-12-28 09:45

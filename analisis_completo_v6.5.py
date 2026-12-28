@@ -1057,18 +1057,20 @@ def main():
     try:
         from modulos.timestamps import ParserVTT, TimestampsDB
         
-        vtt_file = f"/sdcard/Download/Transcript_{video_id}_timestamps.vtt"
+        # Usar ID de YouTube de 11 chars (no nombre completo) para buscar VTT
+        youtube_id_vtt = _video_id_citas if '_video_id_citas' in locals() else video_id
+        vtt_file = f"/sdcard/Download/Transcript_{youtube_id_vtt}_timestamps.vtt"
         if os.path.exists(vtt_file):
             parser = ParserVTT()
             segmentos = parser.parsear_archivo(vtt_file)
             
             db_timestamps = TimestampsDB()
-            success = db_timestamps.guardar_segmentos(video_id, segmentos)
+            success = db_timestamps.guardar_segmentos(youtube_id_vtt, segmentos)
             
             if success:
                 print(f"  ⏱️ Timestamps: {len(segmentos)} segmentos guardados")
         else:
-            print(f"  ⚠️ Sin VTT de timestamps ({vtt_file}): sin minuto para {video_id}")
+            print(f"  ⚠️ Sin VTT de timestamps ({vtt_file}): sin minuto para {youtube_id_vtt}")
     except ImportError:
         print("  ⚠️ modulos.timestamps no importable: timestamps omitidos")
     except Exception as e:
