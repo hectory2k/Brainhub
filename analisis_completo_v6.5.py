@@ -956,6 +956,9 @@ def main():
             top_n=10
         )
         datos_analisis['citas_clave_semanticas'] = citas_semanticas
+        from brainhub.citas.persistencia import persistir_citas_db
+        n_persistidas = persistir_citas_db(citas_semanticas, _video_id_citas)
+        print(f"  💾 Citas persistidas en DB: {n_persistidas}")
         n_citas = len(citas_semanticas)
         score_prom = sum(c['score'] for c in citas_semanticas) / max(n_citas, 1)
         print(f"  💬 Citas semánticas: {n_citas} extraídas (score promedio: {score_prom:.1f})")

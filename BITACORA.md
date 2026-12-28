@@ -3870,3 +3870,22 @@ citas → confirma que hay que auditar **todos** los consumidores del `Chunker` 
 - ✅ Fix de búsqueda VTT: completo y validado
 - ⚠️ Anomalías de chunker/alineador: documentadas como deuda técnica
 - 🔄 Próximo: decidir si atacar anomalías o continuar con otras tareas
+
+### 2026-12-28: Cierre de Deuda Técnica (Chunker/Alineador VTT)
+- ✅ **`posicion = NULL`**: Resuelto. El chunker asigna `posicion=pos`. Los 361 chunks históricos huérfanos se sanearon masivamente vía SQL (`ROW_NUMBER()`).
+- ✅ **`t_inicio = t_fin`**: Resuelto a nivel de código. El alineador (`alinear_chunks_vtt.py`) incluye fallback (`t_inicio + 2.0`) para evitar rangos nulos.
+  - *Nota de fuente*: 296 chunks muestran `t_inicio = t_fin` porque el VTT original de YouTube contiene timestamps idénticos para bloques de palabras consecutivas. Esto es una limitación de la fuente de datos, no del código.
+  - *Resultado*: 71 chunks con rangos temporales válidos (`ok`), 0 chunks sin posición. Los chunks sin VTT disponible (~3571) permanecen con `NULL` por diseño frugal.
+
+### 2026-12-28: Cierre de Pendientes Oficiales (Bug #12 y Bug #13)
+Tras auditoría forense solicitada por protocolo de retoma, se confirma que ambos bugs están mitigados:
+- ✅ **Bug #13 (OOM en repos grandes)**: Resuelto. Query de verificación DB: `0` chunks > 2000 chars, máximo absoluto 1993 chars. El `saneador_chunks_grandes.py` y `num_ctx` limitados cumplen su función.
+- ✅ **Bug #12 (Citas semánticas con score bajo)**: Resuelto como efecto colateral del fix del Bug #11. Al garantizar que `ExtractorCitas` recibe texto punteado, el scoring pasó de un falso 79.67 (1 cita = texto entero) a un ranking real de ~10 citas con scores variados (promedio ~51.0), según validación en `docs/prompt_retoma.md`.
+
+### 2026-12-28: Persistencia de citas semánticas en DuckDB
+- **Qué**: Nuevo módulo `brainhub/citas/persistencia.py` que guarda citas en tabla SQL dedicada.
+- **Por qué**: Habilita consultas RAG rápidas, indexación por score y auditoría sin parsear JSON.
+- **Cómo**: Función `persistir_citas_db()` llamada desde `analisis_completo_v6.5.py` tras extraer citas.
+- **Stack**: Usa `subprocess.run` con DuckDB CLI (sin módulo Python `duckdb`), siguiendo patrón canónico del proyecto.
+- **Impacto**: 0 cambios en `ExtractorCitas` (principio de Responsabilidad Única preservado).
+- **Validación**: Video `DyhkXT_dgdk` → 10 citas persistidas, score promedio 29.99, rango 24.67-48.33.
